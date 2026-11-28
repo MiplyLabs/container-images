@@ -33,11 +33,16 @@ ARG SEMGREP_VERSION=1.187.0
 USER root
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
+# CI passes the UTC date: the apt layer below is rebuilt at least daily (and on the weekly run)
+# instead of being reused from the build cache with stale packages.
+ARG APT_REFRESH=unset
+
 # The upgrade picks up Ubuntu security fixes at every build (weekly, plus every merge).
 # Docker in the base image goes, engine and CLI: job containers get no Docker socket, so it's
 # dead weight, and its Go binaries carried most of the image's known vulnerabilities.
 # hadolint ignore=DL3005,DL3008
-RUN rm -f /usr/bin/dockerd /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/ctr \
+RUN echo "apt refresh: ${APT_REFRESH}" \
+ && rm -f /usr/bin/dockerd /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/ctr \
           /usr/bin/docker-proxy /usr/bin/runc /usr/bin/docker-init /usr/bin/docker \
  && rm -rf /usr/local/lib/docker \
  && apt-get update \

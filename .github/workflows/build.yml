@@ -62,11 +62,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: UTC date (refreshes the apt layer daily)
+        id: date
+        run: echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - name: Build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: runner
           platforms: linux/${{ matrix.arch }}
+          build-args: APT_REFRESH=${{ steps.date.outputs.today }}
           load: true
           tags: runner:test
           cache-from: type=gha,scope=runner-${{ matrix.arch }}
@@ -123,13 +127,34 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push by digest
+      # Build, then test and scan this exact build before pushing it: the push below reuses the
+      # builder's layers from this job, so what ships is what was tested here.
+      - name: UTC date (refreshes the apt layer daily)
+        id: date
+        run: echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: runner
+          platforms: linux/${{ matrix.arch }}
+          build-args: APT_REFRESH=${{ steps.date.outputs.today }}
+          load: true
+          tags: runner:release
+          cache-from: type=gha,scope=runner-${{ matrix.arch }}
+      - name: Test
+        run: runner/test.sh runner:release
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v${{ env.TRIVY_VERSION }}
+      - name: Scan OS packages (fixable HIGH and CRITICAL fail)
+        run: trivy image --quiet --exit-code 1 --pkg-types os --severity HIGH,CRITICAL --ignore-unfixed --ignorefile runner/.trivyignore runner:release
+      - name: Push by digest
         id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: runner
           platforms: linux/${{ matrix.arch }}
-          cache-from: type=gha,scope=runner-${{ matrix.arch }}
+          build-args: APT_REFRESH=${{ steps.date.outputs.today }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
       - name: Save digest
         env:
