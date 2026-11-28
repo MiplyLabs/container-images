@@ -24,4 +24,4 @@ Public container images for MiplyLabs, one folder per image, built by CI for amd
 - Workflow actions are pinned by commit SHA with the version in a comment; zizmor checks them.
 
 ## Docs
-- Tests: `docs/testing-strategy.md` · Plan: infrastructure-hetzner `docs/plans/active/2026-11-28-container-images-repo.md`
+- Tests: `docs/testing-strategy.md` · Plan: the 2026-11-28 container-images-repo plan in the infrastructure-hetzner repo (docs/plans)
