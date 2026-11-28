@@ -70,6 +70,14 @@ else
   pass "start-postgres refuses a wrong password"
 fi
 
+# No private key may ship in this public image (PostgreSQL's ssl-cert dependency generates one).
+if docker run --rm --user root --entrypoint bash "$image" -c \
+  'test ! -e /etc/ssl/private/ssl-cert-snakeoil.key && test -z "$(find /etc/ssl/private -type f 2>/dev/null)"'; then
+  pass "no private keys under /etc/ssl/private"
+else
+  fail "no private keys under /etc/ssl/private"
+fi
+
 if [ "$(in_image 'id -un')" = runner ]; then pass "runs as runner"; else fail "runs as runner"; fi
 if in_image 'test -x /home/runner/run.sh'; then pass "run.sh present"; else fail "run.sh present"; fi
 if in_image 'sudo -n true' >/dev/null 2>&1; then

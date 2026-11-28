@@ -32,6 +32,8 @@ ARG SEMGREP_VERSION=1.187.0
 
 # PostgreSQL from postgresql.org's apt repo: CI jobs that need a database start one inside the job
 # with start-postgres (no Docker, no privileges). The signing key is checked by fingerprint.
+# Its ssl-cert dependency generates a snakeoil key pair at install: removed, since a private key
+# must never ship in this public image (start-postgres doesn't use SSL; trivy's secret scan checks).
 ARG POSTGRES_MAJOR=17
 ARG PGDG_FINGERPRINT=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
 
@@ -68,6 +70,7 @@ RUN echo "apt refresh: ${APT_REFRESH}" \
  && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.conf \
  && apt-get update \
  && apt-get install -y --no-install-recommends gh "postgresql-${POSTGRES_MAJOR}" "postgresql-client-${POSTGRES_MAJOR}" \
+ && rm -f /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --chmod=0755 start-postgres.sh /usr/local/bin/start-postgres
