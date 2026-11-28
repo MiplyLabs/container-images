@@ -33,7 +33,7 @@ ARG SEMGREP_VERSION=1.187.0
 # PostgreSQL from postgresql.org's apt repo: CI jobs that need a database start one inside the job
 # with start-postgres (no Docker, no privileges). The signing key is checked by fingerprint.
 ARG POSTGRES_MAJOR=17
-ARG PGDG_KEY_FINGERPRINT=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+ARG PGDG_FINGERPRINT=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
 
 USER root
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -61,7 +61,7 @@ RUN echo "apt refresh: ${APT_REFRESH}" \
  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
       > /etc/apt/sources.list.d/github-cli.list \
  && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /etc/apt/keyrings/pgdg.gpg \
- && gpg --show-keys --with-colons /etc/apt/keyrings/pgdg.gpg | grep -q "^fpr:::::::::${PGDG_KEY_FINGERPRINT}:" \
+ && gpg --show-keys --with-colons /etc/apt/keyrings/pgdg.gpg | grep -q "^fpr:::::::::${PGDG_FINGERPRINT}:" \
  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
       > /etc/apt/sources.list.d/pgdg.list \
  && install -d /etc/postgresql-common \
