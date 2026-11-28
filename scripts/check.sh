@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Local and CI checks. Needs no credentials.
 #
-#   scripts/check.sh lint      hadolint (via its pinned image), shellcheck, actionlint, zizmor, gitleaks (history)
+#   scripts/check.sh lint      hadolint (via its pinned image), shellcheck, actionlint, zizmor, gitleaks (history),
+#                              runner/release format + its tests
 #   scripts/check.sh image     lint + build runner/ for this machine's architecture + runner/test.sh
 #   scripts/check.sh fast      lint + gitleaks on staged changes (the G3 check)
 set -euo pipefail
@@ -26,6 +27,9 @@ lint() {
   zizmor --persona auditor --quiet .github/workflows
   step "gitleaks (history)"
   gitleaks git --redact --no-banner .
+  step "runner/release"
+  scripts/test_check_release.sh
+  scripts/check_release.sh format
 }
 
 image() {

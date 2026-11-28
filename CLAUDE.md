@@ -6,9 +6,10 @@ Public container images for MiplyLabs, one folder per image, built by CI for amd
 - `scripts/check.sh image` — lint + build every `*/Dockerfile` for this machine + its `test.sh`
 - `scripts/check.sh fast` — lint + gitleaks on staged changes (the G3 check)
 - `runner/test.sh <image>` — smoke-test a built runner image (tool versions, sudo blocked)
+- `scripts/check_release.sh format|remote` — check `runner/release` (remote: multi-arch and provenance; needs gh and a token)
 
 ## Layout
-- `runner/` — the self-hosted runner's job image: `Dockerfile`, `test.sh`, `.trivyignore`
+- `runner/` — the self-hosted runner's job image: `Dockerfile`, `test.sh`, `.trivyignore`, `release` (the digest the server runs)
 - `.github/workflows/build.yml` — PRs build and test both architectures; `master` and the weekly schedule push by digest, merge the manifest and attest provenance
 - `.github/dependabot.yml` — bumps the pinned base image and the workflow's actions
 - `scripts/check.sh` — gate and local checks
@@ -20,7 +21,7 @@ Public container images for MiplyLabs, one folder per image, built by CI for amd
 - The runner base is pinned by tag and digest; Dependabot bumps it. Merge those PRs within days: GitHub refuses runners more than 30 days behind.
 - Job containers run with `--cap-drop ALL` and `no-new-privileges`, so `sudo` fails in jobs. Tools a job needs go in the image; `runner/test.sh` checks that sudo stays blocked.
 - `build` is the single required check: it passes only when `checks` and both `image` jobs passed. Renaming it breaks the ruleset (terraform-github `repos.yaml`).
-- The runner server pulls `:latest` daily (infrastructure-hetzner), so a merge to `master` reaches job containers within a day.
+- No `:latest`. `master` pushes `:<sha>`; the runner server pulls only the digest in `runner/release` (daily, from `master`, no token). A release is a reviewed PR to that file; rollback is a revert. Never put a tag there: `check_release.sh` refuses it.
 - Workflow actions are pinned by commit SHA with the version in a comment; zizmor checks them.
 
 ## Docs
