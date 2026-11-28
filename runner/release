@@ -5,3 +5,4 @@
 # Release: take the digest from a master build's run summary ("Released digest") and put it on
 # the one non-comment line, as ghcr.io/miplylabs/runner@sha256:<64 hex>. Rollback: revert the PR.
 # Empty means nothing is released yet: the server keeps whatever image it has.
+ghcr.io/miplylabs/runner@sha256:0e06dd4aaeaaf2dff2f440abbbc09edb12864272429e654a855ed36e877d6477
