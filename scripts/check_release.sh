@@ -10,10 +10,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 FILE=${RELEASE_FILE:-runner/release}
-IMAGE=ghcr.io/miplylabs/runner
+# RELEASE_IMAGE is for tests only.
+IMAGE=${RELEASE_IMAGE:-ghcr.io/miplylabs/runner}
 WORKFLOW=MiplyLabs/container-images/.github/workflows/build.yml
 
 mode=${1:-format}
+
+# The server reads exactly this path: a missing or unreadable file is an error, not "no release".
+if [ ! -r "$FILE" ]; then
+  echo "release: $FILE is missing or unreadable" >&2
+  exit 1
+fi
 
 lines=$(grep -vE '^[[:space:]]*(#|$)' "$FILE" || true)
 count=$(printf '%s' "$lines" | grep -c . || true)
@@ -47,5 +54,5 @@ if [ "$platforms" != "linux/amd64,linux/arm64" ]; then
 fi
 echo "release: platforms $platforms"
 
-gh attestation verify "oci://$ref" --owner MiplyLabs --signer-workflow "$WORKFLOW" >/dev/null
-echo "release: provenance verified (built by $WORKFLOW)"
+gh attestation verify "oci://$ref" --owner MiplyLabs --signer-workflow "$WORKFLOW" --source-ref refs/heads/master >/dev/null
+echo "release: provenance verified (built by $WORKFLOW on master)"

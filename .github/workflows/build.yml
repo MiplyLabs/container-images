@@ -51,7 +51,9 @@ jobs:
       - name: runner/release points at a multi-arch image built here
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/check_release.sh remote
+        run: |
+          REMOTE=1 scripts/test_check_release.sh
+          scripts/check_release.sh remote
 
   image:
     name: image (${{ matrix.arch }})
