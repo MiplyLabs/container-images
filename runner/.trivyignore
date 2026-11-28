@@ -1,0 +1,3 @@
+# Fixable HIGH/CRITICAL findings accepted for runner/ images, one per line, each with a reason
+# and a date, e.g.:
+#   CVE-2026-00000  # in the actions-runner base, fixed upstream, Dependabot PR pending (2026-11-28)

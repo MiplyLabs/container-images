@@ -1,0 +1,206 @@
+name: build
+
+# Public repo: fork PRs run here too, so PR runs only build and test (read-only token, no secrets).
+# Images are pushed only from master and the weekly schedule. Never pull_request_target.
+# Runs only on GitHub-hosted runners: the self-hosted runner group refuses public repos.
+on:
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    # Weekly rebuild for Ubuntu security updates (the actions-runner base is bumped by Dependabot).
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/miplylabs/runner
+  TRIVY_VERSION: "0.75.0"
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install actionlint, zizmor and gitleaks
+        run: |
+          curl -fsSL -o /tmp/actionlint.tgz \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tgz" | sha256sum -c -
+          sudo tar -xzf /tmp/actionlint.tgz -C /usr/local/bin actionlint
+          curl -fsSL -o /tmp/gitleaks.tgz \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tgz" | sha256sum -c -
+          sudo tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
+          pipx install zizmor==1.30.1
+      - name: hadolint, shellcheck, actionlint, zizmor, gitleaks
+        run: scripts/check.sh lint
+
+  image:
+    name: image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: UTC date (refreshes the apt layer daily)
+        id: date
+        run: echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: runner
+          platforms: linux/${{ matrix.arch }}
+          build-args: APT_REFRESH=${{ steps.date.outputs.today }}
+          load: true
+          tags: runner:test
+          cache-from: type=gha,scope=runner-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=runner-${{ matrix.arch }}
+      - name: Test
+        run: runner/test.sh runner:test
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v${{ env.TRIVY_VERSION }}
+      # OS packages block: a rebuild fixes them. Third-party binaries (the runner's .NET
+      # dependencies, Go-built tools) are reported only: their fixes come from upstream releases.
+      - name: Scan OS packages (fixable HIGH and CRITICAL fail)
+        run: trivy image --quiet --exit-code 1 --pkg-types os --severity HIGH,CRITICAL --ignore-unfixed --ignorefile runner/.trivyignore runner:test
+      - name: Scan third-party binaries (report only)
+        run: trivy image --quiet --exit-code 0 --pkg-types library --severity HIGH,CRITICAL --ignore-unfixed runner:test
+
+  # The single required check: passes only when checks and both images passed.
+  build:
+    name: build
+    if: always()
+    needs: [checks, image]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: All jobs passed
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          IMAGE_RESULT: ${{ needs.image.result }}
+        run: |
+          echo "checks=$CHECKS image=$IMAGE_RESULT"
+          [ "$CHECKS" = success ] && [ "$IMAGE_RESULT" = success ]
+
+  publish:
+    name: publish (${{ matrix.arch }})
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: build
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read # checkout
+      packages: write # push the per-arch image to GHCR by digest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Build, then test and scan this exact build before pushing it: the push below reuses the
+      # builder's layers from this job, so what ships is what was tested here.
+      - name: UTC date (refreshes the apt layer daily)
+        id: date
+        run: echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: runner
+          platforms: linux/${{ matrix.arch }}
+          build-args: APT_REFRESH=${{ steps.date.outputs.today }}
+          load: true
+          tags: runner:release
+          cache-from: type=gha,scope=runner-${{ matrix.arch }}
+      - name: Test
+        run: runner/test.sh runner:release
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v${{ env.TRIVY_VERSION }}
+      - name: Scan OS packages (fixable HIGH and CRITICAL fail)
+        run: trivy image --quiet --exit-code 1 --pkg-types os --severity HIGH,CRITICAL --ignore-unfixed --ignorefile runner/.trivyignore runner:release
+      - name: Push by digest
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: runner
+          platforms: linux/${{ matrix.arch }}
+          build-args: APT_REFRESH=${{ steps.date.outputs.today }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+      - name: Save digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: /tmp/digests/*
+          retention-days: 1
+
+  merge:
+    name: merge
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # default
+      packages: write # create the multi-arch manifest and push the attestation to GHCR
+      id-token: write # OIDC token for the Sigstore signature of the provenance
+      attestations: write # store the provenance attestation
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: /tmp/digests
+          pattern: digest-*
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create the multi-arch manifest (:latest and :<sha>)
+        id: manifest
+        working-directory: /tmp/digests
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          # shellcheck disable=SC2046 # one argument per digest file
+          docker buildx imagetools create -t "$IMAGE:latest" -t "$IMAGE:$SHA" $(printf "$IMAGE@sha256:%s " *)
+          digest=$(docker buildx imagetools inspect "$IMAGE:$SHA" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.manifest.outputs.digest }}
+          push-to-registry: true

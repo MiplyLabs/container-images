@@ -1,0 +1,12 @@
+# Bumps the pinned actions-runner base image (GitHub refuses runners more than 30 days behind
+# a release) and the workflow's actions. Each bump is a PR that has to pass the build.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /runner
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

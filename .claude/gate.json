@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "quick": "scripts/check.sh lint",
+  "format": "true",
+  "fast": "scripts/check.sh fast",
+  "full": "scripts/check.sh image",
+  "scans": {
+    "secrets": "gitleaks git --redact --no-banner .",
+    "sast": "none: Dockerfiles and shell only; hadolint, shellcheck, actionlint and zizmor run in quick",
+    "deps": "none: no package manifests; tool versions are pinned by sha256 in each Dockerfile and trivy scans the built image in CI",
+    "iac": "trivy config --exit-code 1 --severity HIGH,CRITICAL --quiet ."
+  },
+  "src": ["*/Dockerfile", "*/*.sh", "scripts/**", ".github/**"],
+  "tests": ["*/test.sh"],
+  "skip_paths": ["*.md", "docs/*"]
+}
