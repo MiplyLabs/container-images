@@ -14,7 +14,8 @@ bin=/usr/lib/postgresql/${POSTGRES_MAJOR:-17}/bin
 data=$(mktemp -d "${RUNNER_TEMP:-/tmp}/pgdata.XXXXXX")
 pwfile=$(mktemp)
 printf '%s' "$pass" >"$pwfile"
-"$bin/initdb" -D "$data" -U "$user" --pwfile="$pwfile" -A scram-sha-256 >/dev/null
+# UTF8, like the postgres image's `services:` container it replaces (the default here would be SQL_ASCII).
+"$bin/initdb" -D "$data" -U "$user" --pwfile="$pwfile" -A scram-sha-256 --encoding=UTF8 --locale=C.UTF-8 >/dev/null
 rm -f "$pwfile"
 
 "$bin/pg_ctl" -D "$data" -l "$data/server.log" -w \

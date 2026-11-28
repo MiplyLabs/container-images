@@ -38,6 +38,15 @@ docker pull "$(grep -v '^#' runner/release)"
   project's checksums file or GitHub's asset digest. A wrong checksum fails the build.
 - **Add an image:** a new folder with a `Dockerfile` and, ideally, a `test.sh <image>`;
   `scripts/check.sh` picks it up. Add it to the build workflow's jobs and to the table above.
+- **What the runner image adds** to GitHub's runner: gitleaks, osv-scanner, trivy, zizmor,
+  semgrep, gh, build tools, the GTK/xkbcommon/wayland dev libraries (pedallion's desktop
+  build) and PostgreSQL 17. Jobs can't use sudo, so anything a job needs goes here.
+- **A database in CI:** jobs on the self-hosted runners have no Docker, so `services:` doesn't
+  work there. Start one inside the job instead:
+
+  ```yaml
+  - run: start-postgres myuser mypassword mydb 5432   # UTF8, localhost only, as the job's user
+  ```
 - The runner image's base (`actions-runner`) is bumped by Dependabot PRs. Merge them
   promptly and **release** the result: GitHub refuses runners more than 30 days behind a
   release. A weekly rebuild picks up Ubuntu security updates; it reaches the server only once

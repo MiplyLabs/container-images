@@ -56,11 +56,11 @@ fi
 
 # A throwaway Postgres inside the job, as the unprivileged runner user, over TCP with the password.
 pg_out=$(in_image "start-postgres ciuser cipass cidb 5432 >/dev/null &&
-  PGPASSWORD=cipass psql -h localhost -U ciuser -d cidb -tA -c 'select current_user' -c 'select current_database()' -c 'show server_version_num'" 2>&1 || true)
-pg_got=$(tail -3 <<<"$pg_out" | tr '\n' ' ')
+  PGPASSWORD=cipass psql -h localhost -U ciuser -d cidb -tA -c 'select current_user' -c 'select current_database()' -c 'show server_encoding' -c 'show server_version_num'" 2>&1 || true)
+pg_got=$(tail -4 <<<"$pg_out" | tr '\n' ' ')
 pg_ver=$(tail -1 <<<"$pg_out")
-if [ "$pg_got" = "ciuser cidb $pg_ver " ] && [ "$((pg_ver / 10000))" = "$(arg POSTGRES_MAJOR)" ]; then
-  pass "start-postgres runs PostgreSQL $(arg POSTGRES_MAJOR) as runner and accepts a password login"
+if [ "$pg_got" = "ciuser cidb UTF8 $pg_ver " ] && [ "$((pg_ver / 10000))" = "$(arg POSTGRES_MAJOR)" ]; then
+  pass "start-postgres runs PostgreSQL $(arg POSTGRES_MAJOR) (UTF8) as runner and accepts a password login"
 else
   fail "start-postgres: $(tail -3 <<<"$pg_out" | tr '\n' ' ')"
 fi
