@@ -70,6 +70,13 @@ else
   pass "start-postgres refuses a wrong password"
 fi
 
+# A job can pipx-install its own tools as runner, and they land on PATH.
+if in_image 'pipx install --quiet diff-cover==10.6.0 >/dev/null 2>&1 && diff-cover --version' >/dev/null 2>&1; then
+  pass "a job can pipx install a tool as runner and run it"
+else
+  fail "a job can pipx install a tool as runner and run it"
+fi
+
 # No private key may ship in this public image (PostgreSQL's ssl-cert dependency generates one).
 if docker run --rm --user root --entrypoint bash "$image" -c \
   'test ! -e /etc/ssl/private/ssl-cert-snakeoil.key && test -z "$(find /etc/ssl/private -type f 2>/dev/null)"'; then
