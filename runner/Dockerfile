@@ -1,7 +1,7 @@
 # Job image for the MiplyLabs self-hosted GitHub Actions runners (infrastructure-hetzner,
 # environments/shared/ci-runners). GitHub's runner image plus the tools our jobs expect to find.
-# Jobs run with no capabilities and no-new-privileges, so sudo doesn't work in them:
-# add anything a job needs here.
+# Jobs run with no capabilities and no-new-privileges, so sudo doesn't work in them: system
+# packages go here. Jobs can still install user-level tools (pipx, cargo install) into their home.
 #
 # Every downloaded binary is pinned by version and sha256 per architecture. Bump a tool by changing
 # its version and both checksums (from the project's checksums file, or GitHub's asset digest).

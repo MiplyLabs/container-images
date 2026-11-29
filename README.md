@@ -40,7 +40,9 @@ docker pull "$(grep -v '^#' runner/release)"
   `scripts/check.sh` picks it up. Add it to the build workflow's jobs and to the table above.
 - **What the runner image adds** to GitHub's runner: gitleaks, osv-scanner, trivy, zizmor,
   semgrep, gh, build tools, the GTK/xkbcommon/wayland dev libraries (pedallion's desktop
-  build) and PostgreSQL 17. Jobs can't use sudo, so anything a job needs goes here.
+  build) and PostgreSQL 17. Jobs can't use sudo, so system packages go here. Tools a job can
+  install into its own home (`pipx install`, `cargo install`) work too: `~/.local/bin` and
+  `~/.cargo/bin` are on PATH.
 - **A database in CI:** jobs on the self-hosted runners have no Docker, so `services:` doesn't
   work there. Start one inside the job instead:
 
