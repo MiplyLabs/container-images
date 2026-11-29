@@ -48,6 +48,36 @@ for bin in docker dockerd containerd runc docker-buildx; do
   fi
 done
 
+if in_image 'pkg-config --exists gtk+-3.0 xkbcommon wayland-client'; then
+  pass "GTK, xkbcommon and wayland dev libraries (pedallion's eframe/rfd build)"
+else
+  fail "GTK, xkbcommon and wayland dev libraries (pedallion's eframe/rfd build)"
+fi
+
+# A throwaway Postgres inside the job, as the unprivileged runner user, over TCP with the password.
+pg_out=$(in_image "start-postgres ciuser cipass cidb 5432 >/dev/null &&
+  PGPASSWORD=cipass psql -h localhost -U ciuser -d cidb -tA -c 'select current_user' -c 'select current_database()' -c 'show server_encoding' -c 'show server_version_num'" 2>&1 || true)
+pg_got=$(tail -4 <<<"$pg_out" | tr '\n' ' ')
+pg_ver=$(tail -1 <<<"$pg_out")
+if [ "$pg_got" = "ciuser cidb UTF8 $pg_ver " ] && [ "$((pg_ver / 10000))" = "$(arg POSTGRES_MAJOR)" ]; then
+  pass "start-postgres runs PostgreSQL $(arg POSTGRES_MAJOR) (UTF8) as runner and accepts a password login"
+else
+  fail "start-postgres: $(tail -3 <<<"$pg_out" | tr '\n' ' ')"
+fi
+if in_image 'start-postgres ciuser cipass cidb 5432 >/dev/null && PGPASSWORD=wrong psql -h localhost -U ciuser -d cidb -c "select 1"' >/dev/null 2>&1; then
+  fail "start-postgres refuses a wrong password"
+else
+  pass "start-postgres refuses a wrong password"
+fi
+
+# No private key may ship in this public image (PostgreSQL's ssl-cert dependency generates one).
+if docker run --rm --user root --entrypoint bash "$image" -c \
+  'test ! -e /etc/ssl/private/ssl-cert-snakeoil.key && test -z "$(find /etc/ssl/private -type f 2>/dev/null)"'; then
+  pass "no private keys under /etc/ssl/private"
+else
+  fail "no private keys under /etc/ssl/private"
+fi
+
 if [ "$(in_image 'id -un')" = runner ]; then pass "runs as runner"; else fail "runs as runner"; fi
 if in_image 'test -x /home/runner/run.sh'; then pass "run.sh present"; else fail "run.sh present"; fi
 if in_image 'sudo -n true' >/dev/null 2>&1; then

@@ -30,6 +30,13 @@ ARG ZIZMOR_SHA256_ARM64=7ff1dce33bdd18fd2a4affe63bdd47efcccca97b2cec1c1863ec26e9
 
 ARG SEMGREP_VERSION=1.187.0
 
+# PostgreSQL from postgresql.org's apt repo: CI jobs that need a database start one inside the job
+# with start-postgres (no Docker, no privileges). The signing key is checked by fingerprint.
+# Its ssl-cert dependency generates a snakeoil key pair at install: removed, since a private key
+# must never ship in this public image (start-postgres doesn't use SSL; trivy's secret scan checks).
+ARG POSTGRES_MAJOR=17
+ARG PGDG_FINGERPRINT=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+
 USER root
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
@@ -49,14 +56,25 @@ RUN echo "apt refresh: ${APT_REFRESH}" \
  && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends \
       build-essential ca-certificates curl git gnupg jq libssl-dev pipx pkg-config python3-venv unzip xz-utils zip \
+      libgtk-3-dev libwayland-dev libxkbcommon-dev \
  && install -d -m 0755 /etc/apt/keyrings \
  && curl -fsSL -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
       https://cli.github.com/packages/githubcli-archive-keyring.gpg \
  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
       > /etc/apt/sources.list.d/github-cli.list \
+ && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /etc/apt/keyrings/pgdg.gpg \
+ && gpg --show-keys --with-colons /etc/apt/keyrings/pgdg.gpg | grep -q "^fpr:::::::::${PGDG_FINGERPRINT}:" \
+ && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
+      > /etc/apt/sources.list.d/pgdg.list \
+ && install -d /etc/postgresql-common \
+ && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.conf \
  && apt-get update \
- && apt-get install -y --no-install-recommends gh \
+ && apt-get install -y --no-install-recommends gh "postgresql-${POSTGRES_MAJOR}" "postgresql-client-${POSTGRES_MAJOR}" \
+ && rm -f /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem \
  && rm -rf /var/lib/apt/lists/*
+
+COPY --chmod=0755 start-postgres.sh /usr/local/bin/start-postgres
+ENV POSTGRES_MAJOR=${POSTGRES_MAJOR}
 
 # fetch URL SHA256 OUT: download and verify, or fail the build.
 RUN cat > /usr/local/bin/fetch-verified <<'EOF' && chmod 0755 /usr/local/bin/fetch-verified
