@@ -106,8 +106,13 @@ RUN case "$TARGETARCH" in \
  && rm -rf /tmp/tools/*
 
 # semgrep in its own venv, on PATH for the runner user.
-ENV PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin
-RUN pipx install "semgrep==${SEMGREP_VERSION}" && rm -rf /root/.cache
+# PIPX_HOME is set for this install only: as an ENV it would point the job user's own
+# `pipx install` at root-owned /opt/pipx and fail. Jobs get pipx's defaults (~/.local) instead.
+RUN PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install "semgrep==${SEMGREP_VERSION}" \
+ && rm -rf /root/.cache
+
+# Tools a job installs for itself (pipx, pip --user, cargo install) land in the job user's home.
+ENV PATH=/home/runner/.local/bin:/home/runner/.cargo/bin:${PATH}
 
 # The slot runs ./run.sh relative to the working directory, as in the base image.
 WORKDIR /home/runner
