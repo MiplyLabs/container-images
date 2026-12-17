@@ -7,7 +7,7 @@
 # its version and both checksums (from the project's checksums file, or GitHub's asset digest).
 # The base is pinned by tag and digest; Dependabot opens a PR when actions-runner releases.
 
-FROM ghcr.io/actions/actions-runner:2.338.2@sha256:6d0b2d80d80f143f77dcb676e50920100bbb547e39e883454d57f45ab8c31300
+FROM ghcr.io/actions/actions-runner:2.339.1@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
 
 ARG TARGETARCH
 
